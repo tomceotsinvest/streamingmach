@@ -31,6 +31,14 @@ export function titleFromRow(r: ChartRow): ChartTitle {
   return { id: `${r.kind}-${slugify(name)}`, kind: r.kind, name, showTitle: r.showTitle };
 }
 
+// Live events (WWE Raw, boxing nights, etc.) chart as "TV" but aren't series anyone can pick up and watch.
+// Two signals: a wrestling brand as the show, or an episode named by its air date ("Raw: November 9, 2026").
+const LIVE_SHOW = /^(wwe\b|raw$|smackdown$|nxt$)/i;
+const DATED_EPISODE = /\b(january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2},? \d{4}\b/i;
+export function isLiveEvent(t: { name: string; showTitle?: string | null }): boolean {
+  return LIVE_SHOW.test((t.showTitle ?? "").trim()) || LIVE_SHOW.test(t.name.trim()) || DATED_EPISODE.test(t.name);
+}
+
 /** Parse the countries TSV, keeping only one country. Tolerant of column order (reads the header). */
 export function parseCountryTsv(tsv: string, iso2 = "GB"): ChartRow[] {
   const lines = tsv.split(/\r?\n/);
@@ -76,10 +84,12 @@ export function latestWeeks(rows: ChartRow[], n = 2): string[] {
  * plus titles from the previous week that dropped out (so their ratings stabilise rather than reset).
  */
 export const CHART_LOOKBACK_WEEKS = 6;
-export function surveyTitleSet(allRows: ChartRow[], opts: { includeFilms?: boolean; target?: number } = {}): { current: ChartTitle[]; carryOver: ChartTitle[]; week: string } {
+export function surveyTitleSet(allRows: ChartRow[], opts: { includeFilms?: boolean; includeLive?: boolean; target?: number } = {}): { current: ChartTitle[]; carryOver: ChartTitle[]; week: string } {
   // Series only by default; set SURVEY_INCLUDE_FILMS=true to bring films back
   const includeFilms = opts.includeFilms ?? process.env.SURVEY_INCLUDE_FILMS === "true";
-  const rows = includeFilms ? allRows : allRows.filter((r) => r.kind === "tv");
+  // Live sport is dropped unless SURVEY_INCLUDE_LIVE=true; the freed slots back-fill with older series
+  const includeLive = opts.includeLive ?? process.env.SURVEY_INCLUDE_LIVE === "true";
+  const rows = allRows.filter((r) => (includeFilms || r.kind === "tv") && (includeLive || !isLiveEvent(titleFromRow(r))));
   // Aim for a Top 20: this week's chart, then the most recent drop-outs (newest week first, by rank)
   const target = opts.target ?? Number(process.env.SURVEY_TITLES ?? 20);
   const weeks = latestWeeks(rows, CHART_LOOKBACK_WEEKS);

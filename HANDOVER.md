@@ -128,7 +128,7 @@ Check `/api/health` for current numbers.
 
 ```bash
 npm install
-npm test             # vitest, 22 tests
+npm test             # vitest, 23 tests
 npm run build
 npx tsx scripts/make-demo.ts   # regenerate public/demo-snapshot.json (used when no DATABASE_URL)
 npm run dev          # runs on demo data without a database

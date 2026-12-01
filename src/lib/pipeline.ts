@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { config, sql, ensureSchema } from "./db";
 import { fetchDescription, descriptionVersion } from "./describe";
-import { fetchUkChart, surveyTitleSet, ChartRow, titleFromRow, latestWeeks, CHART_LOOKBACK_WEEKS } from "./netflix";
+import { fetchUkChart, surveyTitleSet, ChartRow, titleFromRow, latestWeeks, isLiveEvent, CHART_LOOKBACK_WEEKS } from "./netflix";
 import { SURVEY_VERSION, decoyFor, RETIRED_DECOYS } from "./questionnaire";
 import { createAndPublishStudy, stopStudy, rewardPence, ukFilters, studyStatus, LIVE_STATUSES } from "./prolific";
 import { buildSnapshot, RespondentRecord, Snapshot, TitleMeta } from "./scoring";
@@ -43,9 +43,12 @@ async function titleIdsFromDb(): Promise<{ week: string | null; titleIds: string
   const weeks = await db`select distinct chart_week from chart_entries where platform='netflix' order by chart_week desc limit ${CHART_LOOKBACK_WEEKS}`;
   if (!weeks.length) return { week: null, titleIds: [] };
   const latest = weeks[0].chart_week as Date;
-  const rows = await db`select chart_week, kind, rank, title_id from chart_entries
-                        where platform='netflix' and chart_week = any(${weeks.map((w) => w.chart_week)})
-                        order by chart_week desc, kind desc, rank`;
+  const includeFilms = process.env.SURVEY_INCLUDE_FILMS === "true", includeLive = process.env.SURVEY_INCLUDE_LIVE === "true";
+  const all = await db`select c.chart_week, c.kind, c.rank, c.title_id, t.name, t.show_title from chart_entries c join titles t on t.id = c.title_id
+                        where c.platform='netflix' and c.chart_week = any(${weeks.map((w) => w.chart_week)})
+                        order by c.chart_week desc, c.kind desc, c.rank`;
+  // Same rules as surveyTitleSet, so a feed outage doesn't bring films or live sport back
+  const rows = all.filter((r) => (includeFilms || r.kind === "tv") && (includeLive || !isLiveEvent({ name: r.name, showTitle: r.show_title })));
   const ids: string[] = [];
   for (const r of rows) if (!ids.includes(r.title_id) && ids.length < Number(process.env.SURVEY_TITLES ?? 20)) ids.push(r.title_id);
   return { week: new Date(latest).toISOString().slice(0, 10), titleIds: ids };

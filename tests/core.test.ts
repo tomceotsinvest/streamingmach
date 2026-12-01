@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseCountryTsv, surveyTitleSet, slugify } from "@/lib/netflix";
+import { parseCountryTsv, surveyTitleSet, slugify, isLiveEvent } from "@/lib/netflix";
 import { rake, UK_ADULT_TARGETS } from "@/lib/weighting";
 import { composite, buildSnapshot, RespondentRecord, qualityExclusions } from "@/lib/scoring";
 import { allocateDeepDives } from "@/lib/allocation";
@@ -44,6 +44,17 @@ describe("Netflix feed", () => {
   it("excludes films by default", () => {
     const set = surveyTitleSet(parseCountryTsv(TSV));
     expect(set.current.map((t) => t.kind)).toEqual(["tv", "tv"]);
+  });
+  it("drops live sport and back-fills the freed slots", () => {
+    const H = "United Kingdom\tGB\t";
+    const live = TSV + `\n${H}2026-11-15\tTV\t3\tRaw\tRaw: November 9, 2026\t1\n${H}2026-11-15\tTV\t4\tWWE Crown Jewel\tWWE Crown Jewel: Crown Jewel 2026\t1`;
+    const set = surveyTitleSet(parseCountryTsv(live));
+    expect(set.current.map((t) => t.name)).toEqual(["Wednesday: Season 2", "Slow Burn"]);
+    expect(surveyTitleSet(parseCountryTsv(live), { includeLive: true }).current).toHaveLength(4);
+    expect(isLiveEvent({ name: "Raw: November 16, 2026", showTitle: "Raw" })).toBe(true);
+    expect(isLiveEvent({ name: "Raw: November 16, 2026" })).toBe(true);
+    for (const name of ["Black Doves: Season 2", "Beat Luke Littler", "Taken: Natalee Holloway: Season 1", "The Law of Beasts: Season 1", "Raw Deal: Season 1", "May December"])
+      expect(isLiveEvent({ name, showTitle: name.split(":")[0] })).toBe(false);
   });
   it("fails loudly if the feed format changes", () => {
     expect(() => parseCountryTsv("a\tb\nx\ty")).toThrow(/missing column/);
@@ -136,7 +147,8 @@ describe("Submission", () => {
       profile: { gender: "Man", household: ["Alone"], grade: "C1", genres: ["Drama"], attitudes: { british: 3 }, attention: "Never" },
     };
     const s = SubmissionSchema.parse(base);
-    expect(qualityFlags(s)).toEqual({ decoyClaimed: true, attentionOk: false, straightliner: true });
+    expect(qualityFlags(s)).toMatchObject({ decoyClaimed: true, attentionOk: false, straightliner: true });
+    expect(qualityFlags(s).decoyStatus).toBe(s.viewing[DECOY_ID]);
   });
 });
 

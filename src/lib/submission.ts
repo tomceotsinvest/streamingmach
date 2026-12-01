@@ -80,7 +80,7 @@ export function qualityFlags(s: Submission) {
   const attentionOk = s.profile.attention === ATTENTION_CHECK.answer;
   const flat = s.ratings.map((r) => new Set(Object.values(r.attributes)).size === 1);
   const straightliner = flat.length > 0 && flat.every(Boolean);
-  return { decoyClaimed, attentionOk, straightliner };
+  return { decoyClaimed, decoyStatus: decoy ?? null, attentionOk, straightliner };
 }
 
 export function isEligible(screener: { age: number; services: string[] }) {

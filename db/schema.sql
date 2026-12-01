@@ -64,7 +64,8 @@ create table if not exists respondents (
   uk              jsonb,                       -- UK Pulse statements, 1-5
   uk_check        smallint,
   uk_seconds      int,
-  past_vote       text
+  past_vote       text,
+  decoy_status    text                         -- what they said about the decoy title (finished | watching | stopped | heard | never)
 );
 create index if not exists respondents_completed_idx on respondents (completed_at);
 create index if not exists respondents_pid_idx on respondents (prolific_pid);

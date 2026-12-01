@@ -45,13 +45,13 @@ export async function POST(req: Request) {
     const [r] = await tx`
       insert into respondents (wave_id, prolific_pid, session_id, status, started_at, duration_sec, age, region, services, hours,
         gender, household, social_grade, genres, attitudes, best_title, attention_ok, decoy_claimed, straightliner,
-        uk, uk_check, uk_seconds, past_vote)
+        uk, uk_check, uk_seconds, past_vote, decoy_status)
       values (${s.waveId}, ${s.prolificPid ?? null}, ${s.sessionId ?? null}, 'complete', ${s.startedAt}, ${duration},
         ${s.screener.age}, ${s.screener.region}, ${s.screener.services}, ${s.screener.hours},
         ${s.profile.gender}, ${s.profile.household}, ${s.profile.grade}, ${s.profile.genres},
         ${tx.json(s.profile.attitudes)}, ${s.profile.bestTitle ?? null},
         ${flags.attentionOk}, ${flags.decoyClaimed}, ${flags.straightliner},
-        ${s.uk ? tx.json(s.uk.statements) : null}, ${s.uk?.check ?? null}, ${s.uk?.seconds ?? null}, ${s.uk?.pastVote ?? null})
+        ${s.uk ? tx.json(s.uk.statements) : null}, ${s.uk?.check ?? null}, ${s.uk?.seconds ?? null}, ${s.uk?.pastVote ?? null}, ${flags.decoyStatus})
       returning id`;
     for (const [titleId, status] of Object.entries(s.viewing)) {
       if (titleId === DECOY_ID || !valid.has(titleId)) continue;

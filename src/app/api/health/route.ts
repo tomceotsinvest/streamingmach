@@ -47,7 +47,7 @@ export async function GET() {
       from respondents where completed_at > now() - interval '7 days'`.catch(() => [{ error: "pulse columns missing" }]);
     // Aggregate quality breakdown (counts only, no respondent-level data)
     const [q] = await db`with c as (
-        select r.id, r.duration_sec, r.attention_ok, (r.decoy_claimed and not coalesce(w.decoy = any(${RETIRED_DECOYS}), false)) as decoy_claimed, r.straightliner, w.wave_date,
+        select r.id, r.duration_sec, r.attention_ok, (r.decoy_claimed and not coalesce(w.decoy = any(${RETIRED_DECOYS}), false)) as decoy_claimed, r.straightliner, w.wave_date, w.decoy, r.decoy_status,
           (select count(*) from ratings g where g.respondent_id=r.id) as dives
         from respondents r left join survey_waves w on w.id=r.wave_id
         where r.status='complete' and r.completed_at > now() - interval '7 days'),
@@ -68,12 +68,20 @@ export async function GET() {
         (select round(med) from m) as median_sec,
         count(*) filter (where duration_sec < 120)::int as under_2min,
         count(*) filter (where duration_sec between 120 and 179)::int as d2_3min,
-        (select json_object_agg(wave_date, k) from (select wave_date::text, count(*) filter (where decoy_claimed)::int as k from f group by 1) x) as decoy_by_wave
+        (select json_object_agg(wave_date, k) from (select wave_date::text, count(*) filter (where decoy_claimed)::int as k from f group by 1) x) as decoy_by_wave,
+        (select json_object_agg(decoy, json_build_object('shown', n, 'claimed', k, 'rate', round(100.0 * k / nullif(n, 0), 1))) from
+          (select decoy, count(*)::int as n, count(*) filter (where decoy_claimed)::int as k from f where decoy is not null group by 1) x) as decoy_by_name,
+        (select json_object_agg(s, k) from (select decoy_status as s, count(*)::int as k from f where decoy_status is not null group by 1) x) as decoy_by_status
       from f`;
+    const snaps = await db`select snapshot_date::text as date, published, guardrails->'issues' as issues,
+        (data->'sample'->>'valid')::int as valid,
+        (select count(*)::int from jsonb_array_elements(data->'titles') t where t->>'status' = 'scored') as scored,
+        (select count(*)::int from jsonb_array_elements(data->'titles') t where t->>'status' = 'early') as early
+      from snapshots order by snapshot_date desc, id desc limit 3`.catch(() => []);
     const flatVals = await db`select a.v as value, count(*)::int as n from ratings g join respondents r on r.id=g.respondent_id,
         lateral (select distinct value::text as v from jsonb_each(g.attributes)) a
       where r.straightliner and r.completed_at > now() - interval '7 days' group by 1 order by 1`;
-    return NextResponse.json({ ok: true, db: shape, tables: tables.map((t) => t.table_name), waves, last7days: { ...resp, ...rated }, quality: { ...q, straightline_values: flatVals }, schema, ukPulse: pulse });
+    return NextResponse.json({ ok: true, db: shape, tables: tables.map((t) => t.table_name), waves, last7days: { ...resp, ...rated }, quality: { ...q, straightline_values: flatVals }, schema, ukPulse: pulse, snapshots: snaps });
   } catch (e) {
     const err = e as { code?: string; message?: string };
     const msg = (err.message ?? "").replace(/postgres(ql)?:\/\/[^\s]+/g, "[url]");

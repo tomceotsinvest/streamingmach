@@ -36,7 +36,9 @@ export default function ChartDashboard({ snap, brand }: { snap: Snapshot; brand:
   const saveProfile = (p: Profile) => { setProfile(p); try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch {} };
 
   const scored = useMemo(() => snap.titles.filter((t) => t.viewerScore != null), [snap]);
-  const climbers = useMemo(() => [...snap.titles].sort((a, b) => b.momentum - a.momentum).slice(0, 5), [snap]);
+  // "Climbing" is audience growth, so rank on the number we print (reach change); momentum only breaks ties
+  const climbers = useMemo(() => snap.titles.filter((t) => (t.reachChange ?? 0) > 0)
+    .sort((a, b) => b.reachChange! - a.reachChange! || b.momentum - a.momentum).slice(0, 5), [snap]);
   const mine = profileIsSet(profile);
   const matches = useMemo(() => (mine ? matchScores(snap, profile) : undefined), [snap, profile, mine]);
   // Everything below the filter ranks by the personal score once a profile is set
@@ -154,6 +156,7 @@ export default function ChartDashboard({ snap, brand }: { snap: Snapshot; brand:
               )}
             </div>
           )}
+          {climbers.length > 0 && (
           <div className="c-climb">
             <h2 className="c-h3">Climbing</h2>
             <p className="c-muted">Fastest-growing audience this week</p>
@@ -163,12 +166,13 @@ export default function ChartDashboard({ snap, brand }: { snap: Snapshot; brand:
                   <button type="button" className="c-climb-row" onClick={() => setOpen(t)}>
                     <span className="c-accent c-arrow" aria-hidden="true">▲</span>
                     <span className="c-climb-name">{t.name}</span>
-                    <span className="c-climb-up">{t.reachChange != null && t.reachChange > 0 ? `+${Math.round(t.reachChange)} pts` : "New"}</span>
+                    <span className="c-climb-up">+{Math.max(1, Math.round(t.reachChange!))} pts</span>
                   </button>
                 </li>
               ))}
             </ol>
           </div>
+          )}
         </section>
 
         <section className="c-section">
